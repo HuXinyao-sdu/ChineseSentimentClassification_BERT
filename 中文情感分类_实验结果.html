@@ -95,10 +95,16 @@
 
 <section class="card">
   <div class="sec-title"><span class="no">06</span><h2>训练曲线</h2></div>
-  <div class="sec-desc">两个臂各自的 3 个 epoch，验证集上每个 epoch 末评估一次。左图训练损失，右图验证集 Macro-F1。</div>
+  <div class="sec-desc">两个臂各自的 3 个 epoch，验证集上每个 epoch 末评估一次。</div>
   <div class="split-2">
-    <div class="chart-wrap"><canvas id="chartLoss"></canvas></div>
-    <div class="chart-wrap"><canvas id="chartF1"></canvas></div>
+    <div class="fig-col">
+      <div class="chart-wrap"><canvas id="chartLoss"></canvas></div>
+      <div class="fig-cap">左图 · 训练损失（越低越好）</div>
+    </div>
+    <div class="fig-col">
+      <div class="chart-wrap"><canvas id="chartF1"></canvas></div>
+      <div class="fig-cap">右图 · 验证集 Macro-F1（越高越好）</div>
+    </div>
   </div>
   <div class="legend-line">
     <span><span class="dot" style="background:#1677ff"></span>BERT 冻结骨干</span>
