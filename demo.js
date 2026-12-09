@@ -205,12 +205,22 @@ function renderSamples() {
 
   var rnd = document.getElementById('sampleRandom');
   if (rnd) rnd.addEventListener('click', function () {
-    var i = Math.floor(Math.random() * WAIMAI_SAMPLES.length);
-    var card = grid.querySelector('.sample-card[data-i="' + i + '"]');
-    fillInput(WAIMAI_SAMPLES[i].t, card);
     var row = document.querySelector('.demo-row');
-    if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    predict();
+    var show = function (text, card) {
+      fillInput(text, card);
+      if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      predict();
+    };
+    var fallback = function () {
+      var i = Math.floor(Math.random() * WAIMAI_SAMPLES.length);
+      show(WAIMAI_SAMPLES[i].t, grid.querySelector('.sample-card[data-i="' + i + '"]'));
+    };
+    rnd.disabled = true;
+    fetch('/api/random', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (d) { if (!d || !d.text) throw new Error('empty'); show(d.text, null); })
+      .catch(fallback)
+      .then(function () { rnd.disabled = false; });
   });
 }
 

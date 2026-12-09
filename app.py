@@ -6,14 +6,17 @@ BERT 中文情感分类 —— 本地推理后端（独立文件，对应原 Not
 - 托管交互页面，提供 /api/predict 在线推理与 /api/info 实验指标
 - 启动： python app.py  （默认 http://127.0.0.1:5000）
 """
+import csv
 import json
 import os
+import random
+import re
 import threading
 import time
 import torch
 import torch.nn.functional as F
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote
+from urllib.parse import unquote, parse_qs
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +46,66 @@ MODEL_DIRS = {
     "full": os.path.join(BASE_DIR, "bert_full"),
 }
 ID2LABEL = {0: "负向", 1: "正向"}
+
+# ---- 外卖样本池：waimai_10k 全量清洗后的候选，供 /api/random 抽取 ----
+# 口径与页面 50 条样本一致：长度 8–42 字，去网址、重复标点、乱码与数字串
+SAMPLE_CSV_CANDIDATES = (
+    os.path.join(BASE_DIR, "data", "waimai_10k.csv"),
+    os.path.join(BASE_DIR, "_data", "waimai_10k.csv"),
+    os.path.join(BASE_DIR, os.pardir, "_data", "waimai_10k.csv"),
+)
+_NOISE = re.compile(r"http|www\.|【|】|\.{3,}|。{2,}|[!！]{2,}|[?？]{2,}|(\S)\1{3,}")
+# 粗口与广告腔不进样本池（页面上直接展示原文，读起来不合适）
+_RUDE = re.compile(r"傻逼|傻屄|妈的|他妈|操你|我操|卧槽|狗日的|婊子|代开发票|加微信")
+_SAMPLES = {0: [], 1: []}
+_SAMPLE_SOURCE = None
+
+
+def _load_samples():
+    """启动时读一次 CSV（约 0.9 MB / 20 ms），筛出候选并按标签分组。"""
+    global _SAMPLE_SOURCE
+    for path in SAMPLE_CSV_CANDIDATES:
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            for row in csv.DictReader(f):
+                text = (row.get("review") or "").strip()
+                try:
+                    label = int(row.get("label"))
+                except (TypeError, ValueError):
+                    continue
+                if label not in (0, 1):
+                    continue
+                if not 8 <= len(text) <= 42 or "\n" in text:
+                    continue
+                if _NOISE.search(text) or _RUDE.search(text) or sum(c.isdigit() for c in text) > 4:
+                    continue
+                _SAMPLES[label].append(text)
+        for key in (0, 1):
+            seen, uniq = set(), []
+            for text in _SAMPLES[key]:
+                if text in seen:
+                    continue
+                seen.add(text)
+                uniq.append(text)
+            _SAMPLES[key] = uniq
+        _SAMPLE_SOURCE = os.path.relpath(path, BASE_DIR)
+        print("[启动] 样本池 %s：正向 %d 条，负向 %d 条"
+              % (os.path.basename(path), len(_SAMPLES[1]), len(_SAMPLES[0])))
+        return True
+    print("[警告] 未找到 waimai_10k.csv，/api/random 不可用，页面会退回前端 50 条")
+    return False
+
+
+def _pick_sample(kind=None):
+    """默认正负各半抽一条，kind 取 pos / neg 时定向抽取。"""
+    label = 1 if kind == "pos" else 0 if kind == "neg" else random.getrandbits(1)
+    if not _SAMPLES[label]:
+        label = 1 - label
+    pool = _SAMPLES[label]
+    if not pool:
+        return None
+    return random.choice(pool), label
 
 # ---- 与 notebook / paper_ieee/metrics.json 一致的真实实验指标（测试集 1200 条，seed 42） ----
 EXP_INFO = {
@@ -155,6 +218,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -175,6 +239,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json({"ok": True})
 
     def do_GET(self):
+        raw_query = self.path.split("?", 1)[1] if "?" in self.path else ""
         path = unquote(self.path.split("?")[0])
         if path == "/favicon.ico":
             self.send_response(204)
@@ -185,6 +250,21 @@ class Handler(BaseHTTPRequestHandler):
         elif path.lstrip("/") in ASSETS:
             name = path.lstrip("/")
             self._send_file(os.path.join(BASE_DIR, name), ASSETS[name])
+        elif path == "/api/random":
+            kind = (parse_qs(raw_query).get("label") or ["any"])[0]
+            picked = _pick_sample(kind if kind in ("pos", "neg") else None)
+            if picked is None:
+                self._send_json({"error": "样本池为空，请确认 data/waimai_10k.csv 是否存在"}, 503)
+                return
+            text, label = picked
+            self._send_json({
+                "text": text,
+                "label": label,
+                "label_name": ID2LABEL[label],
+                "chars": len(text),
+                "source": _SAMPLE_SOURCE,
+                "pool": {"pos": len(_SAMPLES[1]), "neg": len(_SAMPLES[0])},
+            })
         elif path == "/api/info":
             self._send_json(EXP_INFO)
         elif path.startswith("/static/"):
@@ -244,6 +324,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     global _load_error
+    _load_samples()
     try:
         _load_all()
     except Exception as e:
