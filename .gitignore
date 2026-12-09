@@ -1,0 +1,24 @@
+# 模型权重（约 400 MB / 个，需本地训练生成）
+bert_frozen/
+bert_full/
+*.bin
+*.safetensors
+*.pt
+*.ckpt
+
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+
+# 数据与临时产物
+_data/
+outputs/
+*.log
+
+# 编辑器
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

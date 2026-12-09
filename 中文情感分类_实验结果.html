@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>项目真实实验结果分析 · 基于 BERT 的中文情感分类</title>
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+
+<!-- ============ 侧边栏 ============ -->
+<aside class="side">
+  <div class="brand">
+    <span class="mark">
+      <svg viewBox="0 0 24 24"><path d="M5 18V11"/><path d="M12 18V6"/><path d="M19 18V9"/></svg>
+    </span>
+    <span class="t">
+      <b>BERT 中文情感分类</b>
+      <span>中文情感分类 · 交互演示</span>
+    </span>
+  </div>
+
+  <div class="nav-lab">导航</div>
+  <nav class="nav">
+    <a href="中文情感分类_交互演示前端.html">
+      <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>
+      项目内容介绍
+    </a>
+    <a href="中文情感分类_在线预测.html">
+      <svg viewBox="0 0 24 24"><path d="M4.5 5.5h15v10h-9l-4 3.4v-3.4h-2z"/><path d="M10.2 8.4l3.2 1.8-3.2 1.8z"/></svg>
+      在线情感预测演示
+    </a>
+    <a href="中文情感分类_实验结果.html" class="on">
+      <svg viewBox="0 0 24 24"><path d="M4.5 19.5V5"/><path d="M4.5 19.5h15"/><path d="M8.5 16v-4"/><path d="M12.5 16V8"/><path d="M16.5 16v-6"/></svg>
+      项目真实实验结果分析
+    </a>
+  </nav>
+
+  <div class="side-foot">
+    <div class="row"><span class="dot" id="svcDot"></span><span id="svcText">推理服务检测中…</span></div>
+    <div>权重 seed 42 · lr 2e-5</div>
+    <div>测试集 1200 条</div>
+  </div>
+</aside>
+
+<!-- ============ 主内容 ============ -->
+<div class="main">
+<div class="content">
+
+<header class="page-head">
+  <div class="crumb">NLP 项目<i>/</i><b>中文情感分类</b><i>/</i>项目真实实验结果分析</div>
+  <h1>项目真实实验结果分析</h1>
+  <p class="lede">下面每个数字都来自本地实跑：四条模型在同一份测试集（1200 条）上的指标、混淆矩阵、三条 epoch 的训练曲线、复杂度四列对照、按字符长度的分层准确率，以及学习率与随机种子的稳健性网格。</p>
+  <div class="chips">
+    <span class="chip">测试集 n = 1200</span>
+    <span class="chip">三种子 42 / 43 / 44</span>
+    <span class="chip">单卡 RTX 5070 Laptop</span>
+  </div>
+</header>
+
+<section class="card">
+  <div class="sec-title"><span class="no">04</span><h2>四条模型对比</h2></div>
+  <div class="sec-desc">同一份测试集、同一套评价口径。带 ★ 的是 Macro-F1 最高的一行。</div>
+  <div class="chart-wrap"><canvas id="chartResults"></canvas></div>
+  <table class="tbl" id="resTable">
+    <thead>
+      <tr><th>模型</th><th class="num">Accuracy</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">Macro-F1</th></tr>
+    </thead>
+    <tbody><tr><td colspan="5">加载中…</td></tr></tbody>
+  </table>
+  <div class="legend-line">
+    <span>全参数微调比最强词法基线（字符 n-gram + SVC）高 2.75 个点，比冻结骨干高 17.0 个点。</span>
+  </div>
+</section>
+
+<section class="card">
+  <div class="sec-title"><span class="no">05</span><h2>混淆矩阵</h2></div>
+  <div class="sec-desc">切换模型查看错分结构：哪一类被误判得更多，右侧给出该模型的四项总体指标。</div>
+  <div class="cm-tabs" id="cmTabs">
+    <button type="button" data-m="b1">词 TF-IDF + LR</button>
+    <button type="button" data-m="b2">字符 n-gram + SVC</button>
+    <button type="button" data-m="frozen">BERT 冻结骨干</button>
+    <button type="button" data-m="full" class="on">BERT 全参微调</button>
+  </div>
+  <div class="split-2">
+    <div class="chart-wrap"><canvas id="chartCM"></canvas></div>
+    <div class="cm-info">
+      <div class="cm-line"><span>Accuracy</span><b id="cmAcc">—</b></div>
+      <div class="cm-line"><span>Precision</span><b id="cmP">—</b></div>
+      <div class="cm-line"><span>Recall</span><b id="cmR">—</b></div>
+      <div class="cm-line"><span>Macro-F1</span><b id="cmF1">—</b></div>
+      <p class="cm-note">全参数微调的错误以漏判为主（负向被判成正向更多）；冻结骨干的两类错误都接近，且负向召回明显偏低。</p>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="sec-title"><span class="no">06</span><h2>训练曲线</h2></div>
+  <div class="sec-desc">两个臂各自的 3 个 epoch，验证集上每个 epoch 末评估一次。左图训练损失，右图验证集 Macro-F1。</div>
+  <div class="split-2">
+    <div class="chart-wrap"><canvas id="chartLoss"></canvas></div>
+    <div class="chart-wrap"><canvas id="chartF1"></canvas></div>
+  </div>
+  <div class="legend-line">
+    <span><span class="dot" style="background:#1677ff"></span>BERT 冻结骨干</span>
+    <span><span class="dot" style="background:#13a8a8"></span>BERT 全参数微调</span>
+    <span>冻结臂收敛极慢，3 个 epoch 仍在上升；全参臂第 2 个 epoch 已到 0.94 附近，第 3 个 epoch 只再涨 0.0025。</span>
+  </div>
+</section>
+
+<section class="card">
+  <div class="sec-title"><span class="no">07</span><h2>复杂度对照</h2></div>
+  <div class="sec-desc">训练侧看时间与显存，部署侧看单样本延迟；FLOPs 用 thop 在 batch 1、长度 128 下统计，不含 embedding 查表。</div>
+  <table class="tbl complex" id="complexTable">
+    <thead>
+      <tr><th>指标</th><th class="num">B1 词 TF-IDF + LR</th><th class="num">B2 字符 n-gram + SVC</th><th class="num">BERT 冻结骨干</th><th class="num">BERT 全参微调</th></tr>
+    </thead>
+    <tbody id="complexBody"><tr><td colspan="5">加载中…</td></tr></tbody>
+  </table>
+  <div class="legend-line">
+    <span>冻结臂的收益只在训练侧：训练 64.1 s、峰值 1.71 GB，约为全参臂的一半；但两者推理延迟几乎一样（3.729 / 3.737 ms），说明 BERT 的部署成本由前向计算决定，与是否微调无关。</span>
+  </div>
+</section>
+
+<section class="card">
+  <div class="sec-title"><span class="no">08</span><h2>错误分析与长度分层</h2></div>
+  <div class="sec-desc">全参数微调在 1200 条测试集上错 62 条：41 条负向被判成正向（漏判），21 条正向被判成负向（误报）。错分集中在三类文本。</div>
+  <div class="grid-3">
+    <div class="kv"><div class="k">类型一 · 先贬后褒的转折</div><div class="v">前半句集中出现否定词，后半句才给正面结论<small>模型对句中靠后的语义权重不足，倾向按前半句判负。</small></div></div>
+    <div class="kv"><div class="k">类型二 · 多句混合情感</div><div class="v">长评论里优缺点并列，整体倾向靠总结句<small>长度 ≥ 120 字时这类样本占比上升，全参臂在该段仍有 93.4% / 93.8%。</small></div></div>
+    <div class="kv"><div class="k">类型三 · 口语化反讽</div><div class="v">字面正向、实际差评<small>缺少显式情感词，词法基线几乎全错，BERT 也只能修正一部分。</small></div></div>
+  </div>
+
+  <div class="sub-title">按字符长度分桶的准确率</div>
+  <div class="sec-desc">按原文去掉空格后的字符数分五桶，括号内为该桶样本数。同一批样本上四条模型的表现：</div>
+  <table class="tbl" id="lenTable">
+    <thead>
+      <tr><th>长度区间（字符）</th><th class="num">样本数</th><th class="num">B1 词 TF-IDF</th><th class="num">B2 字符 n-gram</th><th class="num">BERT 冻结</th><th class="num">BERT 全参</th></tr>
+    </thead>
+    <tbody><tr><td colspan="6">加载中…</td></tr></tbody>
+  </table>
+  <div class="legend-line">
+    <span>两条词法基线的准确率随长度基本平走（88.7%–93.5%），BERT 冻结臂在 80 字以上掉到 71%–78%，全参臂在五个桶里都稳定在 93.8%–95.7%，说明微调补上的是长句里的上下文依赖。</span>
+  </div>
+</section>
+
+<section class="card">
+  <div class="sec-title"><span class="no">09</span><h2>稳健性：学习率 × 随机种子</h2></div>
+  <div class="sec-desc">每个格子在 42 / 43 / 44 三个种子上各跑一次，报告均值 ± 标准差；单值表示三种子结果一致到小数点后一位。</div>
+  <table class="tbl" id="gridTable">
+    <thead>
+      <tr><th>训练范围</th><th class="num">学习率</th><th class="num">Accuracy（%）</th><th class="num">Macro-F1（%）</th></tr>
+    </thead>
+    <tbody><tr><td colspan="4">加载中…</td></tr></tbody>
+  </table>
+  <div class="grid-3" style="margin-top:16px">
+    <div class="kv"><div class="k">冻结骨干对学习率敏感</div><div class="v">78.08 → 85.78<small>2e-5 时只动分类头，梯度太小；1e-3 才把线性头训到位，但受限于冻结特征，仍低于词法基线。</small></div></div>
+    <div class="kv"><div class="k">全参微调对学习率更敏感</div><div class="v">95.05 → 49.3<small>1e-3 直接训练崩塌，退到多数类下限（49.33%），F1 仅 33.0——全部预测为同一类。</small></div></div>
+    <div class="kv"><div class="k">2e-5 下三种子很稳</div><div class="v">±0.21 个点<small>全参臂三次运行的 Macro-F1 标准差只有 0.21，说明 0.95 这个水平不是种子抽出来的。</small></div></div>
+  </div>
+  <div class="legend-line">
+    <span>多数类下限：测试集负向 592 条、正向 608 条，全判正向得 50.7%，全判负向得 49.3%；Macro-F1 下限为 33.0。任何低于这条线的结果都等价于“没学到东西”。</span>
+  </div>
+</section>
+
+<footer>
+  <p>基于 BERT 的中文情感分类 · 交互演示页</p>
+  <p>数据来源：ChnSentiCorp（Hugging Face） · 预训练模型：bert-base-chinese · 推理权重：本地 bert_frozen / bert_full</p>
+</footer>
+
+</div>
+</div>
+
+<script src="demo.js"></script>
+</body>
+</html>

@@ -1,0 +1,490 @@
+% =============================================================================
+%  IEEE Conference Paper (IEEEtran, conference option, pdfLaTeX)
+%  Frozen vs. Fine-Tuned BERT for Chinese Sentiment Classification
+% =============================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{textcomp}
+\usepackage{xcolor}
+
+\begin{document}
+
+\title{Frozen or Fine-Tuned? BERT Adaptation Strategies for\\ Chinese Sentiment Classification}
+
+\author{\IEEEauthorblockN{Xinyao Hu}
+\IEEEauthorblockA{\textit{School of Artificial Intelligence} \\
+\textit{Shandong University}\\
+Jinan, China \\
+Student ID: 202400390005}}
+
+\maketitle
+
+\begin{abstract}
+Most reports on Chinese sentiment classification do not isolate how much of a pre-trained
+encoder's advantage comes from adapting the encoder rather than from the task head. We
+compare four systems on the official ChnSentiCorp split (9,600/1,200/1,200) under one fixed
+recipe, varying only the parameters that receive gradients and, in a separate grid, the
+learning rate. Two lexical baselines bound the problem from below: a segment-then-TF-IDF
+logistic regression reaches 89.58\% test accuracy and a segmentation-free character $n$-gram
+linear SVM reaches 92.08\%. A frozen \texttt{bert-base-chinese} with 1,538 trainable
+parameters reaches 78.08$\pm$1.32\% over three seeds, 14.0 points \emph{below} the stronger
+baseline, whereas full fine-tuning reaches 95.05$\pm$0.21\%, 2.97 points above it. The frozen
+arm is limited by optimisation rather than capacity: raising its learning rate to $10^{-3}$
+lifts it to 85.78$\pm$0.48\% but leaves it below both baselines, while the same rate collapses
+full fine-tuning to a constant predictor. Fine-tuning costs 3.08 times the training time and
+2.0 times the peak memory, but both arms need 3.7~ms per sample at inference, so freezing is a
+training-time economy, not a deployment optimisation.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Chinese sentiment classification, BERT, transfer learning, fine-tuning strategy, model efficiency
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Customer reviews and product feedback are produced in volumes that no manual screening can
+absorb, and polarity classification---deciding whether a Chinese text expresses a positive or
+a negative attitude---is the cheapest useful abstraction over that stream. What makes the task
+non-trivial is the input rather than the label space: there are no word delimiters, and
+polarity is frequently distributed across a contrastive construction (``the room was fine, but
+the front desk tried to upsell breakfast'').
+
+The classical recipe of segmentation, TF-IDF over word and bigram features and a linear
+classifier is fast and competitive on corpora of this size \cite{pang2002,tan2008}, and
+character-level or bag-of-$n$-gram models avoid the segmenter altogether
+\cite{zhang2015,joulin2017}; their weakness is that a sparse bag cannot represent the order of
+a concession and its refutation. Contextual encoders \cite{devlin2019,cui2021} changed the
+reference point, and two adaptation routes are in common use: a frozen encoder with a trained
+task head, or full fine-tuning at a small learning rate \cite{howard2018,sun2019}. The two
+differ by five orders of magnitude in trainable parameters, yet published comparisons often
+change several factors at once, which makes the reported gap hard to attribute.
+
+This paper isolates the effect, and reports a result less favourable to the frozen route than
+the usual framing. Holding the recipe fixed, a frozen contextual encoder does not beat a
+well-built lexical baseline at all: it trails the strongest one by 14 points. We then ask
+whether the frozen arm is merely under-trained, and answer with a two-point learning-rate grid
+over three seeds per cell. The contributions are:
+\begin{itemize}
+\item a controlled comparison in which only the trainable parameter scope differs, three seeds
+per arm, on a test split used once;
+\item two lexical baselines, one segmentation-dependent and one segmentation-free, which
+bracket the frozen arm rather than sitting below it;
+\item a $2\times2$ learning-rate grid separating an optimisation deficit from a representational
+one, and documenting a reproducible collapse of full fine-tuning;
+\item an explicit cost account supporting the negative result that freezing saves training cost
+but not inference cost.
+\end{itemize}
+
+\section{Related Work}
+
+Early Chinese sentiment work established both the corpora and the strength of lexical
+baselines. Tan and Zhang \cite{tan2008} found character and word bigram features with a
+discriminative classifier hard to beat on document collections of this size; ChnSentiCorp
+originates from that line. Pang et al.\ \cite{pang2002} had shown the same for English unigram
+presence features, Zhang et al.\ \cite{zhang2015} removed the segmenter with character
+convolutions, and FastText \cite{joulin2017} reduced the idea to linear time. All treat the
+input as an unordered multiset.
+
+Contextual representation learning began with ELMo \cite{peters2018} and was generalized by
+BERT \cite{devlin2019}; RoBERTa \cite{liu2019} refined pre-training, whole-word masking
+\cite{cui2021} aligns masking with Chinese word boundaries, and distilled variants
+\cite{sanh2019} trade accuracy for latency. We use the standard checkpoint and modify no
+pre-training.
+
+Adaptation is a separate question. ULMFiT \cite{howard2018} introduced gradual unfreezing and
+discriminative rates; Sun et al.\ \cite{sun2019} found full fine-tuning usually best for text
+classification and lower layers freezable with modest loss. This paper does not propose an
+architecture: it holds the optimisation recipe fixed so that parameter scope is the single
+explanatory variable, reports the cost side including inference latency, and shows that the
+frozen arm's deficit survives a more favourable learning rate.
+
+\section{Dataset and Task}
+
+We use ChnSentiCorp \cite{chinsenticorp} (the \texttt{lansinuote} mirror), a document-level
+binary corpus of hotel, electronics and book reviews, keeping the official split: 9,600
+training, 1,200 validation and 1,200 test documents (Table~\ref{tab:data}). All partitions are
+near-balanced, so a classifier that always predicts the training majority obtains 49.33\% test
+accuracy and 33.04\% macro-F1; we report this as a floor, not as a baseline.
+
+\begin{table}[t]
+\caption{ChnSentiCorp partitions. The official split is unchanged; the test partition is
+evaluated once.}
+\label{tab:data}
+\centering
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+Split & Documents & Positive & Negative & Positive rate \\
+\midrule
+Training   & 9,600 & 4,799 & 4,801 & 49.99\% \\
+Validation & 1,200 & 593   & 607   & 49.42\% \\
+Test       & 1,200 & 608   & 592   & 50.67\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For the BERT arms, text is tokenized with the WordPiece vocabulary of
+\texttt{bert-base-chinese} (21,128 units), serialized as \texttt{[CLS]} $w_1\dots w_L$
+\texttt{[SEP]}, truncated to 128 sub-word tokens and padded to that length; token type ids are
+zero throughout. Truncation is not cosmetic: over the training set the token-length median is
+74, the 90th percentile 189 and the 99th 531, and 29.43\% of documents exceed 128 tokens, a
+point we return to in Section~\ref{sec:analysis}. Splits are never merged: the validation set
+selects the checkpoint, the test set is touched once, and no hyper-parameter is revised on the
+basis of test behaviour.
+
+\section{Method}
+
+\subsection{Formulation}
+
+Let $x$ be a tokenized review and $y\in\{0,1\}$ its label. The encoder returns contextual
+states $\mathbf{H}=\mathrm{BERT}(x)\in\mathbb{R}^{L\times768}$, of which the \texttt{[CLS]} row
+$\mathbf{h}=\mathbf{H}_0$ feeds a linear head,
+\begin{equation}
+\mathbf{z} = \mathbf{W}\mathbf{h}+\mathbf{b},\qquad
+P(y=c\mid x)=\frac{e^{z_c}}{e^{z_0}+e^{z_1}},
+\label{eq:model}
+\end{equation}
+trained by minimizing $\mathcal{L}=-\frac{1}{N}\sum_i \log P(y=y_i\mid x_i)$ and selected by
+macro-F1 on validation, $\mathrm{F1}_{\mathrm{macro}}=\frac12\sum_{c}\frac{2P_cR_c}{P_c+R_c}$,
+which weights the two classes equally and is therefore sensitive to the majority-class bias
+that accuracy hides.
+
+\subsection{Adaptation Strategies}
+
+The head is dropout ($p=0.1$) followed by the projection in \eqref{eq:model}. The two arms
+differ in nothing except which parameters require gradients. In the \textbf{frozen} arm only
+the 1,538 head parameters are updated (0.0015\% of the network); the encoder still runs in full
+at every forward pass, because its activations are needed as head input. In the
+\textbf{fine-tuned} arm all 102,269,186 parameters are updated. Since the head is randomly
+initialized in both arms and optimizer, schedule, batch size and epoch budget are shared, the
+measured difference is attributable to whether the representation is allowed to move.
+
+\subsection{Lexical Baselines}
+
+Two baselines are trained on the same splits, and the pair is deliberate. The first segments
+with jieba, vectorizes word unigrams and bigrams into 20,000 TF-IDF features and fits a
+logistic regression ($C=1$). The second removes the segmenter: character $n$-grams of order
+three to five in a 200,000-dimensional sublinear TF-IDF space, with a linear SVM ($C=1$). The
+reason for both is methodological. Applying scikit-learn's default token pattern to unsegmented
+Chinese does not produce word features at all---the pattern requires word boundaries and
+Chinese has no spaces, so most reviews collapse into a single token and the ``baseline''
+becomes little more than a length detector. Such a configuration understates the lexical family
+severely; we therefore segment explicitly, and add a character baseline that cannot suffer from
+the problem. Neither was tuned on test.
+
+\subsection{Optimisation}
+
+Both arms use AdamW \cite{loshchilov2019} at $2\times10^{-5}$, linear decay with 10\% warm-up,
+batch size 16, 3 epochs (1,800 iterations) and FP16 autocast, each initialized from the same
+checkpoint and seed, with the best-validation checkpoint restored before testing. Two choices
+extend a single-run protocol. The pipeline is repeated for seeds 42, 43 and 44 and BERT results
+are reported as mean$\pm$std; the lexical baselines are deterministic. And because a randomly
+initialized head and a pre-trained encoder do not share an optimal step size, a second rate
+($10^{-3}$) is applied to \emph{both} arms, giving a $2\times2$ grid over learning rate and
+parameter scope, three seeds per cell. The grid is a sensitivity analysis, not a search: no cell
+is selected on test, and the main comparison stays the identical-recipe one
+(Table~\ref{tab:hyper}).
+
+\begin{table}[t]
+\caption{Training configuration. The main comparison uses $2\times10^{-5}$ for both arms; the
+sensitivity grid repeats both arms at $10^{-3}$.}
+\label{tab:hyper}
+\centering
+\footnotesize
+\begin{tabular}{ll}
+\toprule
+Item & Value \\
+\midrule
+Checkpoint & \texttt{bert-base-chinese} \\
+Maximum length & 128 sub-word tokens \\
+Batch size & 16, fixed-length padding \\
+Optimizer & AdamW ($\beta_1{=}0.9$, $\beta_2{=}0.999$, wd $0.01$) \\
+Learning rate & $2\times10^{-5}$ (main), $10^{-3}$ (grid) \\
+Schedule & linear decay, 10\% warm-up (180 steps) \\
+Epochs / iterations & 3 / 1,800 \\
+Precision & FP16 autocast + gradient scaling \\
+Seeds & 42, 43, 44 (BERT arms) \\
+Selection & best validation macro-F1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Experiments}
+\label{sec:results}
+
+\subsection{Setup and Conventions}
+
+Runs used one laptop GPU (RTX 5070 Laptop, 11.9~GB) with PyTorch 2.14.1 (CUDA 13.2),
+\texttt{transformers} 5.20.2 \cite{wolf2020} and scikit-learn; the accompanying notebook, both checkpoint
+directories and a local prediction service reproduce every number.\footnote{Submitted with the
+course assignment; the notebook retains all cell outputs.} Parameters are the sum of
+\texttt{numel()}, and trainable parameters restrict that sum to \texttt{requires\_grad}. FLOPs
+come from \texttt{thop} \cite{thop} at batch 1 and length 128, excluding embedding lookup.
+Latency is per sample at batch 16, measured after 5 warm-up passes over 100 timed passes with
+\texttt{cuda.synchronize()}, as the median of three alternating rounds so that clock warm-up
+cannot favour the model timed first; tokenization is excluded, and the lexical models are timed
+one review at a time. Peak memory is \texttt{torch.cuda.max\_memory\_allocated()}, reset before
+each run.
+
+\subsection{Main Results}
+
+Table~\ref{tab:results} reports the test results. Both lexical baselines are strong, and the
+gap between them is itself informative. The segment-then-TF-IDF logistic regression reaches
+89.58\% accuracy and macro-F1, fitting training to 94.21\% and validation to 87.50\%; the
+segmentation-free character $n$-gram SVM reaches 92.08\%, with 99.64\% on training and 90.75\%
+on validation. Four-to-five-character spans evidently carry enough local polarity information
+that segmentation is not where the signal lives.
+
+The frozen encoder improves on neither baseline. At the reference seed it reaches 76.58\%
+accuracy and 76.42\% macro-F1; over three seeds 78.08$\pm$1.32\% and 77.97$\pm$1.36\%, which is
+11.5 points below the word-level baseline and 14.0 points below the character baseline. It is
+not a cheap approximation of the lexical family but a worse model at a much higher inference
+price. Full fine-tuning reaches 95.05$\pm$0.21\% on both metrics, 2.97 points above the
+strongest baseline and 17.0 points above the frozen arm, with near-equal precision and recall
+(94.86/94.85) and 62 errors at the reference seed---41 positive reviews predicted negative
+against 21 the reverse.
+
+\begin{table*}[t]
+\caption{Test-set results (1,200 documents). Accuracy and macro-F1 for the BERT arms are
+mean$\pm$std over seeds 42, 43 and 44; precision, recall and F1(pos) are from seed 42. $\Delta$
+is the accuracy difference against the strongest baseline (B2).}
+\label{tab:results}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc}
+\toprule
+Model & Acc. (\%) & Prec. & Rec. & Macro-F1 & F1(pos) & $\Delta$ vs.\ B2 \\
+\midrule
+Majority class (floor)   & 49.33 & --- & --- & 33.04 & --- & $-42.75$ \\
+B1: jieba + word TF-IDF + LR      & 89.58 & 89.62 & 89.60 & 89.58 & 89.54 & $-2.50$ \\
+B2: char 3--5-gram TF-IDF + LinearSVC & \textbf{92.08} & \textbf{92.12} & \textbf{92.11} & \textbf{92.08} & 92.05 & --- \\
+BERT, frozen backbone    & 78.08 $\pm$ 1.32 & 77.13 & 76.48 & 77.97 $\pm$ 1.36 & 78.40 & $-14.00$ \\
+BERT, full fine-tuning   & 95.05 $\pm$ 0.21 & 94.86 & 94.85 & 95.05 $\pm$ 0.21 & 94.82 & $+2.97$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Is the Frozen Arm Merely Under-Trained?}
+\label{sec:grid}
+
+A natural objection is that the comparison gives the frozen arm the wrong step size: a randomly
+initialized linear layer usually needs larger steps than a pre-trained encoder, so
+$2\times10^{-5}$ may simply be too small for 1,538 parameters. The grid in Table~\ref{tab:grid}
+answers this, and the answer has two halves.
+
+The objection is partly right. Raising the frozen arm to $10^{-3}$ lifts accuracy from
+78.08$\pm$1.32\% to 85.78$\pm$0.48\%, a gain of 7.7 points, and narrows the seed spread by a
+factor of 2.7; training loss falls steadily (0.482, 0.383, 0.371 at the reference seed) instead
+of stalling near 0.62. Under-fitting was real.
+
+It does not change the conclusion. At its better rate the frozen arm remains 3.8 points below
+the word-level baseline, 6.3 below the character baseline and 9.3 below full fine-tuning: what
+the head gains from a larger step cannot recover information that never enters the gradient.
+The same grid shows the opposite failure. At $10^{-3}$ full fine-tuning collapses into a
+constant predictor---training loss between 0.706 and 0.720 for all three epochs, validation
+macro-F1 at the majority-class value, test accuracy exactly at the floor (0.4933 for seeds 42
+and 43, 0.5067 for seed 44). The direction flips with the seed, which identifies the mechanism:
+the model emits the same probability for every input, and the sign of that constant is set by
+the random initialization of the classifier bias. Read together, the two halves say that the
+optimal step size falls by roughly a factor of fifty as trainable parameters rise, and that the
+arms fail in characteristically different ways when it is set wrongly---the frozen arm
+under-fits quietly, the fine-tuned arm diverges loudly. Neither failure is visible in a
+single-seed, single-rate comparison.
+
+\begin{table}[t]
+\caption{Learning rate against parameter scope (test accuracy / macro-F1, \%). Each cell is
+three seeds; the $10^{-3}$ fine-tuning row is a degenerate constant predictor, listed per seed
+rather than averaged.}
+\label{tab:grid}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcc}
+\toprule
+Scope & LR & Accuracy & Macro-F1 \\
+\midrule
+Frozen backbone & $2\times10^{-5}$ & 78.08 $\pm$ 1.32 & 77.97 $\pm$ 1.36 \\
+Frozen backbone & $10^{-3}$        & 85.78 $\pm$ 0.48 & 85.76 $\pm$ 0.49 \\
+Full fine-tuning & $2\times10^{-5}$ & \textbf{95.05 $\pm$ 0.21} & \textbf{95.05 $\pm$ 0.21} \\
+Full fine-tuning & $10^{-3}$& 49.3 / 49.3 / 50.7 & 33.0 / 33.0 / 33.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Cost and Efficiency}
+\label{sec:cost}
+
+Training cost follows the expected pattern (Table~\ref{tab:cost}): the frozen arm trains in
+65.0~s and peaks at 1.71~GB, full fine-tuning needs 200.5~s and 3.40~GB, a factor of 3.08 in
+wall-clock time and 2.0 in memory for 66,494 times more trainable parameters, which is the
+price of back-propagating through 12 Transformer blocks instead of one linear layer. The
+character $n$-gram baseline is cheaper still: 11.1~s to vectorize and 0.13~s to fit, on CPU.
+
+Inference is a different matter. At batch size 16 the two BERT arms take 3.729~ms and 3.737~ms
+per sample, a difference of 0.2\% that is far inside the spread between repeated rounds, and
+both compute 10.88~GFLOPs per sample at length 128. Freezing removes gradients, not layers: a
+deployed frozen model still executes every encoder layer, so inference saves no FLOPs, no
+latency and no activation memory. What freezing saves is the gradient buffer, the stored
+activations and the AdamW moments of the encoder, which is where the 2.0-fold training-memory
+gap comes from. Both lexical baselines are three to five times faster (0.68~ms and 0.96~ms),
+which keeps them attractive when throughput dominates.
+
+\begin{table*}[t]
+\caption{Cost of the four systems. FLOPs are for one sample at length 128 (batch 1,
+\texttt{thop}); latency is per sample at batch 16 after warm-up, median of three alternating
+rounds; memory is peak allocated memory during training; training time is the mean of three
+seeds.}
+\label{tab:cost}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc}
+\toprule
+Model & Params (M) & Trainable (M) & FLOPs (G) & Train time (s) & Peak mem. (GB) & Latency (ms) \\
+\midrule
+B1: word TF-IDF + LR      & 0.04$^{\dagger}$ & 0.04 & --- & 0.1 & --- & 0.681 \\
+B2: char $n$-gram + SVC   & 0.40$^{\dagger}$ & 0.40 & --- & 11.3 & --- & 0.955 \\
+BERT, frozen backbone     & 102.27 & 0.0015 & 10.88 & 65.0 & 1.71 & 3.729 \\
+BERT, full fine-tuning    & 102.27 & 102.27 & 10.88 & 200.5 & 3.40 & 3.737 \\
+\bottomrule
+\multicolumn{7}{l}{\scriptsize $^{\dagger}$Linear weights only ($2\times$ features $+2$); sparse feature matrices not counted.}
+\end{tabular}
+\end{table*}
+
+\subsection{Error Structure and Length Effects}
+\label{sec:analysis}
+
+Fig.~\ref{fig:cm} shows the four confusion matrices. The lexical models are slightly better at
+recalling negatives (91.2\% and 93.8\%) than positives (88.0\% and 90.5\%), so their errors are
+not concentrated on one class; the frozen arm is the most asymmetric (negative recall 69.1\%
+against positive 83.9\%, with 183 negatives pushed over the boundary), and full fine-tuning is
+nearly symmetric (96.5\% and 93.3\%). Fig.~\ref{fig:curves} traces training: the frozen arm
+descends slowly (loss 0.708, 0.643, 0.618) because the representation it sees was never adapted,
+while the fine-tuned arm falls from 0.310 to 0.139 to 0.064 and is still improving when the
+budget ends; the gap is already 25 points after one epoch, so the ordering does not depend on
+the stopping rule.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{fig_confusion.pdf}
+\caption{Confusion matrices on the 1,200-document test set (rows: gold label, columns:
+prediction), reference seed. The frozen arm is the most asymmetric of the four; the two lexical
+baselines lean mildly towards predicting negative.}
+\label{fig:cm}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{fig_curves.pdf}
+\caption{Training dynamics of the two BERT arms under the identical recipe, reference seed. The
+frozen arm optimizes a fixed feature space and plateaus early; the fine-tuned arm is still
+descending at the end of the third epoch.}
+\label{fig:curves}
+\end{figure*}
+
+Inspecting all 62 errors of the fine-tuned model at the reference seed, three patterns recur.
+The first is mixed polarity: ``rather old, the discounted room is very ordinary, overall
+so-so'' is labelled positive because the document recommends the hotel, although its surface
+sentiment is negative. The second is irony, where ``can this book even be recommended?'' is
+positive in form and negative in intent, and the model reads the form. The third is suspected
+label noise: ``bought it at 3,999 in the flash sale, what luck, at this price there is nothing
+to complain about'' carries a negative label, and one long hotel review closing with ``I will
+not come again'' is labelled positive. Since annotation is at document level, a verdict and the
+dominant sentiment can disagree; these cases are candidates for noise rather than confirmed
+errors, as only one annotator was involved.
+
+Because 29.43\% of documents exceed 128 tokens, we also stratified the test set by character
+length (Fig.~\ref{fig:len}). Full fine-tuning is flat across the five buckets---93.7, 95.6,
+95.7, 93.8 and 95.5\%---a spread of two points with no monotone trend, and the frozen arm is
+uniformly lower at 71.7--78.5\%, so its deficit is not an artifact of short context. The
+interesting column is the longest bucket. The character $n$-gram baseline rises with length
+(88.9\% below 40 characters, 96.6\% above 200) because longer reviews supply more $n$-grams,
+while BERT is truncated at a fixed budget; on the 88 documents of at least 200 characters the
+two are indistinguishable---85 versus 84 correct. A difference of one document is not evidence
+in either direction, but it is a reason to keep the truncation question open.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\columnwidth]{fig_lenerr.pdf}
+\caption{Test accuracy stratified by review length (documents per bucket on the axis), reference
+seed. Full fine-tuning is flat; the character $n$-gram baseline improves with length and pulls
+level with BERT in the longest bucket.}
+\label{fig:len}
+\end{figure}
+
+The two BERT arms share data, tokenizer, length, batch size, schedule, epoch budget, seed set
+and selection rule, differing only in the \texttt{requires\_grad} mask. Two caveats follow.
+Applying one rate to both arms is the only way to keep the comparison single-variable, but it is
+not the best setting for either arm alone; Section~\ref{sec:grid} reports the arm-specific
+optimum as a sensitivity analysis rather than smuggling it into the main table, and with only
+two rates that grid establishes an ordering, not a curve. Further limitations are the single
+annotator, so the suspected noise is unverified and 95.05\% is best read as a lower bound on
+agreement with a cleaner annotation; a single backbone, so the conclusions may not transfer to
+larger or distilled encoders \cite{sanh2019}; one in-domain split, with no cross-domain test on
+the three review sources; and a fixed 128-token budget.
+
+\section{Conclusion}
+
+A frozen \texttt{bert-base-chinese} with 1,538 trainable parameters reaches 78.08$\pm$1.32\%
+accuracy and 77.97$\pm$1.36\% macro-F1 over three seeds, 11.5 points below a jieba-segmented
+TF-IDF logistic regression and 14.0 points below a segmentation-free character $n$-gram linear
+SVM. Full fine-tuning reaches 95.05$\pm$0.21\% on both metrics, 2.97 points above the strongest
+baseline and 17.0 points above the frozen arm. Backbone adaptation, not the classification head,
+carries the gain---and on this corpus a frozen encoder is not even a cheap substitute for a
+lexical model.
+
+The learning-rate grid explains why. Giving the frozen arm a rate fifty times larger recovers
+7.7 points, to 85.78$\pm$0.48\%, and narrows its seed variance, yet leaves it below both
+baselines; giving full fine-tuning the same rate destroys it, collapsing the model into a
+constant predictor whose direction is fixed by the initial classifier bias. The arms fail in
+opposite ways at the same step size, which is why a comparison that tunes each arm separately,
+or reports a single rate, cannot isolate the effect of adaptation. Fine-tuning costs 3.08 times
+the training time and 2.0 times the peak memory of the frozen arm, but inference is identical at
+about 3.7~ms and 10.88~GFLOPs per sample: freezing is a training-time economy, not a deployment
+optimisation, and the character $n$-gram baseline is nearly four times faster while scoring
+higher. Future work will verify the suspected label noise with a second annotator, extend the
+grid to three points per arm, test a longer token budget, and repeat the comparison on a
+distilled encoder.
+
+\begin{thebibliography}{99}
+
+\bibitem{pang2002} B. Pang, L. Lee, and S. Vaithyanathan, ``Thumbs up? Sentiment classification using machine learning techniques,'' in \emph{Proc. Conf. Empirical Methods Natural Language Processing (EMNLP)}, Philadelphia, PA, USA, 2002, pp. 79--86.
+
+\bibitem{tan2008} S. Tan and J. Zhang, ``An empirical study of sentiment analysis for Chinese documents,'' \emph{Expert Systems with Applications}, vol. 34, no. 4, pp. 2622--2629, 2008.
+
+\bibitem{zhang2015} X. Zhang, J. Zhao, and Y. LeCun, ``Character-level convolutional networks for text classification,'' in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, Montreal, QC, Canada, 2015, pp. 649--657.
+
+\bibitem{joulin2017} A. Joulin, E. Grave, P. Bojanowski, and T. Mikolov, ``Bag of tricks for efficient text classification,'' in \emph{Proc. Conf. European Chapter Association for Computational Linguistics (EACL)}, Valencia, Spain, 2017, pp. 427--431.
+
+\bibitem{devlin2019} J. Devlin, M.-W. Chang, K. Lee, and K. Toutanova, ``BERT: Pre-training of deep bidirectional transformers for language understanding,'' in \emph{Proc. Conf. North American Chapter Association for Computational Linguistics (NAACL-HLT)}, Minneapolis, MN, USA, 2019, pp. 4171--4186.
+
+\bibitem{cui2021} Y. Cui, W. Che, T. Liu, B. Qin, Z. Yang, and S. Wang, ``Pre-training with whole word masking for Chinese BERT,'' \emph{IEEE/ACM Trans. Audio, Speech, Language Processing}, vol. 29, pp. 3504--3514, 2021.
+
+\bibitem{howard2018} J. Howard and S. Ruder, ``Universal language model fine-tuning for text classification,'' in \emph{Proc. Annual Meeting Association for Computational Linguistics (ACL)}, Melbourne, VIC, Australia, 2018, pp. 328--339.
+
+\bibitem{sun2019} C. Sun, X. Qiu, Y. Xu, and X. Huang, ``How to fine-tune BERT for text classification?'' in \emph{Chinese Computational Linguistics (CCL)}, Kunming, China, 2019, pp. 194--206.
+
+\bibitem{peters2018} M. E. Peters \emph{et al.}, ``Deep contextualized word representations,'' in \emph{Proc. Conf. North American Chapter Association for Computational Linguistics (NAACL-HLT)}, New Orleans, LA, USA, 2018, pp. 2227--2237.
+
+\bibitem{liu2019} Y. Liu \emph{et al.}, ``RoBERTa: A robustly optimized BERT pre-training approach,'' \emph{arXiv:1907.11692}, 2019.
+
+\bibitem{sanh2019} V. Sanh, L. Debut, J. Chaumond, and T. Wolf, ``DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter,'' \emph{arXiv:1910.01108}, 2019.
+
+\bibitem{chinsenticorp} ``ChnSentiCorp'' (Chinese sentiment corpus), Hugging Face Datasets, mirror \texttt{lansinuote/ChnSentiCorp}. [Online]. Available: https://huggingface.co/datasets/lansinuote/ChnSentiCorp
+
+\bibitem{loshchilov2019} I. Loshchilov and F. Hutter, ``Decoupled weight decay regularization,'' in \emph{Proc. Int. Conf. Learning Representations (ICLR)}, New Orleans, LA, USA, 2019.
+
+\bibitem{wolf2020} T. Wolf \emph{et al.}, ``Transformers: State-of-the-art natural language processing,'' in \emph{Proc. Conf. Empirical Methods Natural Language Processing: System Demonstrations (EMNLP)}, Online, 2020, pp. 38--45.
+
+\bibitem{thop} L. Zhu, ``THOP: PyTorch-OpCounter,'' GitHub repository. [Online]. Available: https://github.com/Lyken17/pytorch-OpCounter
+
+\end{thebibliography}
+
+\end{document}

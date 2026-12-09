@@ -1,0 +1,109 @@
+% =============================================================================
+%  实验流程图（中文版，与 notebook 一一对应，灰字为每一步的选择理由）
+%  编译：xelatex fig_flow_cn.tex
+% =============================================================================
+\documentclass[border=6pt]{standalone}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setmainfont{Times New Roman}
+\setCJKmainfont{SimSun}
+\setCJKfamilyfont{hei}{SimHei}
+\newcommand{\hei}{\CJKfamily{hei}}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+
+\newcommand{\why}[1]{{\scriptsize\color{black!62}#1}}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw=black!55, rounded corners=2.5pt, fill=blue!3,
+              align=flush center, text width=6.2cm, inner sep=4pt,
+              minimum height=1.05cm, line width=0.5pt},
+  wide/.style={box, text width=13.4cm},
+  outbox/.style={box, text width=15.4cm, fill=orange!5},
+  arr/.style={-{Latex[length=1.8mm]}, line width=0.7pt, draw=black!65},
+  stage/.style={font=\scriptsize, text=black!45}
+]
+
+% ---------------- 第 1 行 ----------------
+\node[wide] (env) at (14,15.3)
+ {{\hei 环境设定与可复现}\\[-1pt]
+  {\why 同一个种子控制数据顺序、权重初始化与 dropout；有 CUDA 才启用混合精度}};
+
+% ---------------- 第 2 行 ----------------
+\node[wide] (data) at (14,13.3)
+ {{\hei ChnSentiCorp 官方划分}\\[-1pt]
+  {\why 9600 / 1200 / 1200 原样保留，不重洗牌，无文档同时出现在两个划分}};
+
+% ---------------- 第 3 行：两条表示支路 ----------------
+\node[box] (cut) at (7.4,11.1)
+ {{\hei jieba 分词，用空格回拼}\\[-1pt]
+  {\why TF-IDF 只在空格处切词；不切就退化为按标点切块\\（73.08 对 89.75）}};
+
+\node[box] (wp) at (20.6,11.1)
+ {{\hei WordPiece 编码，定长 128}\\[-1pt]
+  {\why 子词长度 P50/P90 = 74/189\\29.4\% 被截断，后文分桶验证}};
+
+% ---------------- 第 4 行 ----------------
+\node[box] (tfidf) at (7.4,8.9)
+ {{\hei TF-IDF 词级 (1,2)，2 万维}\\[-1pt]
+  {\why 词表与 IDF 仅用训练集拟合\\验证 / 测试只做 transform}};
+
+\node[box] (model) at (20.6,8.9)
+ {{\hei 同一预训练权重，两个实验臂}\\[-1pt]
+  {\why 冻结 1,538 可训练，全参 102.3M\\唯一差别是 requires\_grad}};
+
+% ---------------- 第 5 行 ----------------
+\node[box] (lr) at (7.4,6.7)
+ {{\hei 逻辑回归，C = 1.0}\\[-1pt]
+  {\why 凸问题、结果确定，基线不需要早停或调参}};
+
+\node[box] (train) at (20.6,6.7)
+ {{\hei 训练：AdamW、预热 10\%、FP16、3 轮}\\[-1pt]
+  {\why 学习率 $2\times10^{-5}$，批 16；两臂共用同一配方}};
+
+% ---------------- 第 6 行 ----------------
+\node[box] (floor) at (7.4,4.5)
+ {{\hei 多数类下限}\\[-1pt]
+  {\why 49.33 准确率 / 33.04 F1\\是每个模型必须越过的线}};
+
+\node[box] (sel) at (20.6,4.5)
+ {{\hei 按验证集 Macro-F1 存最优权重}\\[-1pt]
+  {\why 用 F1 而不用准确率\\避免牺牲其中一类}};
+
+% ---------------- 第 7 行 ----------------
+\node[wide] (test) at (14,2.5)
+ {{\hei 训练结束后，测试集只评估一次}\\[-1pt]
+  {\why 不根据测试集回改超参，所有报告数字都来自这一次前向}};
+
+% ---------------- 第 8 行 ----------------
+\node[outbox] (out) at (14,0.4)
+ {{\hei 产出：指标表 $\cdot$ 混淆矩阵 $\cdot$ 复杂度 $\cdot$ 训练曲线 $\cdot$ 错误分析 $\cdot$ 演示}\\[-1pt]
+  {\why 分类别 P/R/F1，参数 / FLOPs / 延迟 / 峰值显存，62 个错误样本逐条复核}};
+
+% ---------------- 连线 ----------------
+\draw[arr] (env) -- (data);
+\draw[arr] (data.south -| cut) -- (cut.north);
+\draw[arr] (data.south -| wp) -- (wp.north);
+\draw[arr] (cut) -- (tfidf);
+\draw[arr] (wp) -- (model);
+\draw[arr] (tfidf) -- (lr);
+\draw[arr] (model) -- (train);
+\draw[arr] (lr) -- (floor);
+\draw[arr] (train) -- (sel);
+\draw[arr] (floor.south) -- (test.north -| floor);
+\draw[arr] (sel.south) -- (test.north -| sel);
+\draw[arr] (test) -- (out);
+
+% ---------------- 左侧阶段标签 ----------------
+\node[stage, anchor=east] at (4.0,15.3) {{\hei 设定}};
+\node[stage, anchor=east] at (4.0,13.3) {{\hei 数据}};
+\node[stage, anchor=east] at (4.0,11.1) {{\hei 表示}};
+\node[stage, anchor=east] at (4.0,8.9) {{\hei 特征}};
+\node[stage, anchor=east] at (4.0,6.7) {{\hei 拟合}};
+\node[stage, anchor=east] at (4.0,4.5) {{\hei 参照}};
+\node[stage, anchor=east] at (4.0,2.5) {{\hei 评估}};
+
+\end{tikzpicture}
+\end{document}
