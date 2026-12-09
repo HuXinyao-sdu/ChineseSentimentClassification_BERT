@@ -176,7 +176,13 @@ canvas{display:block;width:100%}
   border:1px solid var(--line2);border-radius:6px;padding:4px 12px;cursor:pointer;
   font-family:inherit;transition:all .15s}
 .btn-ghost:hover{color:var(--blue);border-color:var(--blue-line);background:var(--blue-soft)}
-.sample-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.sample-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-content:start;
+  max-height:432px;overflow-y:auto;padding-right:8px;
+  scrollbar-width:thin;scrollbar-color:#d9d9d9 transparent}
+.sample-grid::-webkit-scrollbar{width:8px}
+.sample-grid::-webkit-scrollbar-track{background:transparent}
+.sample-grid::-webkit-scrollbar-thumb{background:#d9d9d9;border-radius:4px}
+.sample-grid::-webkit-scrollbar-thumb:hover{background:#bfbfbf}
 .sample-card{display:flex;flex-direction:column;justify-content:space-between;gap:10px;
   text-align:left;min-height:96px;background:#fff;border:1px solid var(--line2);
   border-radius:8px;padding:12px 13px;cursor:pointer;font-family:inherit;

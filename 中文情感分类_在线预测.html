@@ -53,7 +53,7 @@
   <div class="chips">
     <span class="chip">本地真实模型推理</span>
     <span class="chip">冻结骨干 vs 全参数微调</span>
-    <span class="chip">12 条外卖评论样本</span>
+    <span class="chip">50 条外卖评论样本</span>
   </div>
 </header>
 
@@ -85,10 +85,10 @@
 <section class="card">
   <div class="sec-title">
     <span class="no">04</span><h2>外卖评论样本库</h2>
-    <span class="flag-live">waimai_10k · 12 条</span>
+    <span class="flag-live">waimai_10k · 50 条</span>
     <button class="btn-ghost" id="sampleRandom" type="button">随机一条</button>
   </div>
-  <div class="sec-desc">12 条取自公开数据集 waimai_10k（共 11987 条外卖平台用户评价，与训练用的酒店评论不同域）。筛选口径：长度限制在 8–42 字，去掉含网址、重复标点、乱码的条目，再人工剔除标签噪声与语义含糊的样本，最终正负各 6 条，短句（≤16 字）、中句（17–28 字）、长句（29–42 字）各 4 条。每条标注了数据集原始标签，点击即填入上方输入框并立刻推理，可以直接核对两个模型判得对不对。</div>
+  <div class="sec-desc">50 条取自公开数据集 waimai_10k（共 11987 条外卖平台用户评价，与训练用的酒店评论不同域）。筛选口径：长度限制在 8–42 字，去掉含网址、重复标点、乱码的条目，再用正负词表核对标签、剔除语义含糊的样本，最终正负各 25 条，短句（≤16 字）18 条、中句（17–28 字）16 条、长句（29–42 字）16 条。每条标注了数据集原始标签，点击即填入上方输入框并立刻推理，可以直接核对两个模型判得对不对。</div>
   <div class="sample-grid" id="sampleGrid"></div>
   <div class="legend-line">
     <span>标签为数据集原始标注，未做改写；句子长度以去掉空格后的字符数计，均在模型 128 token 的窗口内，不会被截断。</span>
