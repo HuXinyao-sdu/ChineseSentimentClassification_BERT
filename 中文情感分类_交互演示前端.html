@@ -49,7 +49,7 @@
 
 <header class="page-head">
   <h1>基于 BERT 的中文情感分类</h1>
-  <p class="lede">任务是把一条中文评论判成正向或负向。主模型是 bert-base-chinese，对照两条词法基线（jieba 分词后的词 TF-IDF、字符 n-gram），四条模型跑在同一份 ChnSentiCorp 官方划分上；所有数字来自本地实跑。</p>
+  <p class="lede">一条中文评论进来，判断它是好评还是差评。项目真正关心的是模型凭什么判断：记住了“好”“差”这类词，还是读懂了句子的意思。用 bert-base-chinese 做全参数微调，再把同一个编码器冻结到只剩一个分类头，与词 TF-IDF、字符 n-gram 两条词法基线同台比较，量出“语义理解”换来多少准确率，又拿走多少显存与训练时间。</p>
   <div class="chips">
     <span class="chip">ChnSentiCorp · 9600 / 1200 / 1200</span>
     <span class="chip">bert-base-chinese</span>
@@ -60,7 +60,7 @@
 
 <section class="card">
   <div class="sec-title"><span class="no">01</span><h2>项目概览</h2></div>
-  <div class="sec-desc">与 Notebook 中的配置一一对应：二分类情感任务，bert-base-chinese 为主模型，两条词法基线（jieba 分词后的词 TF-IDF、字符 n-gram）作为对照。</div>
+  <div class="sec-desc">四个模型的任务、数据与训练配置完全对齐，差别只在特征表示与可训练参数。</div>
   <div class="grid-4">
     <div class="kv"><div class="k">任务类型</div><div class="v">中文情感二分类<small>负向 / 正向</small></div></div>
     <div class="kv"><div class="k">数据集</div><div class="v">ChnSentiCorp<small>训练 / 验证 / 测试 = 9600 / 1200 / 1200</small></div></div>

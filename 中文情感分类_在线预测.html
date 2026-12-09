@@ -49,7 +49,7 @@
 
 <header class="page-head">
   <h1>在线情感预测演示</h1>
-  <p class="lede">输入一条中文评论，选择要使用的模型，点击“开始预测”。结果由本地保存的 bert_frozen / bert_full 权重（seed 42，lr 2e-5）实时推理得出，页面不做任何模拟。两条词法基线为 sklearn 模型，不参与在线推理。</p>
+  <p class="lede">写下一条中文评论，选冻结骨干、全参数微调或两者对比，点“开始预测”。两个模型对同一句话的判断并排摆出——标签、置信度、两类概率，能直接看出冻结骨干在哪类句子上犹豫。下方的外卖评论样本库点一条就自动填入，逐句核对两个模型的差别。</p>
   <div class="chips">
     <span class="chip">本地真实模型推理</span>
     <span class="chip">冻结骨干 vs 全参数微调</span>
