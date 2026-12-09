@@ -17,17 +17,17 @@ from urllib.parse import unquote
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-HTML_FILE = os.path.join(BASE_DIR, "中文情感分类_交互演示前端.html")
+HTML_FILE = os.path.join(BASE_DIR, "中文情感分类_project.html")
 MAX_LEN = 128
 PORT = int(os.environ.get("PORT", "5000"))
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 # 三个独立页面：路由别名 + 原始中文文件名，均可直接访问
 PAGES = {
-    "/": "中文情感分类_交互演示前端.html",
-    "/index.html": "中文情感分类_交互演示前端.html",
-    "/intro": "中文情感分类_交互演示前端.html",
-    "/中文情感分类_交互演示前端.html": "中文情感分类_交互演示前端.html",
+    "/": "中文情感分类_project.html",
+    "/index.html": "中文情感分类_project.html",
+    "/intro": "中文情感分类_project.html",
+    "/中文情感分类_project.html": "中文情感分类_project.html",
     "/predict": "中文情感分类_在线预测.html",
     "/中文情感分类_在线预测.html": "中文情感分类_在线预测.html",
     "/results": "中文情感分类_实验结果.html",
